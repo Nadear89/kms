@@ -363,6 +363,7 @@ body.r-worker a[href="#bills"]{display:none!important}
 .samt{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.9rem}.sinfo .actions{margin-top:6px;flex-wrap:wrap;justify-content:flex-start}
 .fchip .nb{background:#C62828;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:.8rem}
 @media(max-width:480px){.slipcard{flex-direction:column}.sthumb,.sthumb img{width:100%}}
+.pill.wait{background:#FFF3C4;color:#7A5200;box-shadow:inset 0 0 0 1px #E5A800}
 /* room states */
 .s-on{--c:#2E9E5B;--b:#E6F6EC;--l:#A6DBBB}
 .s-free{--c:#A9B2AC;--b:#FAFBFA;--l:#D9DEDA}
@@ -601,7 +602,7 @@ function ask(title,msg,yes='ยืนยัน',danger=true){return new Promise(
 const monthBar=()=>`<div class="month"><button class="btn sm" data-act="month" data-d="-1" aria-label="เดือนก่อน">‹</button><span>${monthLabel(month)}</span><button class="btn sm" data-act="month" data-d="1" aria-label="เดือนถัดไป">›</button></div>`;
 function contractState(t){if(!t.contractEnd)return ['ไม่มีวันสิ้นสุด',''];const d=daysTo(t.contractEnd);
   if(d<0)return ['หมดสัญญาแล้ว '+(-d)+' วัน','crit'];if(d<=60)return ['เหลือ '+d+' วัน','warn'];return ['เหลือ '+d+' วัน','ok']}
-function billPill(b){return b.status==='carried'?`<span class="pill">ยกยอดไป${S.bills[b.carriedTo]?' '+monthLabel(S.bills[b.carriedTo].month):'บิลถัดไป'}</span>`:b.status==='paid'?'<span class="pill ok">ชำระแล้ว</span>':paidOf(b)>0&&!b.slip?`<span class="pill crit">ผ่อน · เหลือ ${baht(dueOf(b))}</span>`:b.slip?'<span class="pill s-resv">รอตรวจสลิป</span>':isLate(b)?'<span class="pill crit">เกินกำหนด</span>':'<span class="pill info">รอชำระ</span>'}
+function billPill(b){return b.status==='carried'?`<span class="pill">ยกยอดไป${S.bills[b.carriedTo]?' '+monthLabel(S.bills[b.carriedTo].month):'บิลถัดไป'}</span>`:b.status==='paid'?'<span class="pill ok">ชำระแล้ว</span>':paidOf(b)>0&&!b.slip?`<span class="pill crit">ผ่อน · เหลือ ${baht(dueOf(b))}</span>`:b.slip?'<span class="pill s-resv">รอตรวจสลิป</span>':isLate(b)?'<span class="pill crit">เกินกำหนด</span>':'<span class="pill wait">รอชำระ</span>'}
 function sampleNote(){const has=COLS.some(c=>Object.values(S[c]).some(x=>x.sample));
   return has?`<div class="note"><span>ข้อมูลที่เห็นตอนนี้เป็นตัวอย่าง ผู้เช่าและยอดเงินไม่ใช่ข้อมูลจริง</span>${canWrite?'<button class="btn sm" data-act="clearSample">ลบข้อมูลตัวอย่าง</button>':''}</div>`:''}
 
