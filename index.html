@@ -364,6 +364,7 @@ body.r-worker a[href="#bills"]{display:none!important}
 .fchip .nb{background:#C62828;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:.8rem}
 @media(max-width:480px){.slipcard{flex-direction:column}.sthumb,.sthumb img{width:100%}}
 .pill.wait{background:#FFF3C4;color:#7A5200;box-shadow:inset 0 0 0 1px #E5A800}
+.sprev{margin:4px 0 0;font-size:.88rem;font-weight:600;color:var(--muted)}.sprev.part{color:#C62828}.sprev.full{color:#1C7A4A}
 /* room states */
 .s-on{--c:#2E9E5B;--b:#E6F6EC;--l:#A6DBBB}
 .s-free{--c:#A9B2AC;--b:#FAFBFA;--l:#D9DEDA}
@@ -843,13 +844,19 @@ function vSlips(){const L=slipBills();setTimeout(loadSlipImgs,0);
     <div class="sinfo"><div class="srow"><b class="sroom">ห้อง ${esc(roomNo(b.roomId))}</b>${billPill(b)}</div><span>${esc(b.tenantName||'')}</span>
     <small>${b.kind==='movein'?'ค่าแรกเข้า':'บิลเดือน '+monthLabel(b.month)} · ส่งสลิป ${thDT(b.slip.at)}</small>
     <div class="samt"><span>ยอดบิล <b>${baht(b.total)}</b></span>${paidOf(b)>0?`<span>ชำระแล้ว <b>${baht(paidOf(b))}</b></span>`:''}<span>ต้องชำระ <b>${baht(dueOf(b))}</b></span></div>
-    ${canWrite?`<label class="f">ยอดเงินในสลิป (บาท)<input id="sa_${b.id}" type="number" step="any" min="0" value="${dueOf(b)}"></label>
-    <div class="actions"><button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button><button class="btn sm" data-act="rejectSlip" data-id="${b.id}">สลิปไม่ถูกต้อง</button><button class="btn sm pri" data-act="okSlipRow" data-id="${b.id}">ยืนยันรับเงิน</button></div>`:''}</div></article>`).join('')}</div>`
+    ${canWrite?`<label class="f">ยอดเงินที่ลูกค้าโอนมา (ตามสลิป)<input id="sa_${b.id}" class="samtin" data-due="${dueOf(b)}" type="number" step="any" min="0" value="${dueOf(b)}"></label><p class="sprev" id="sp_${b.id}" aria-live="polite"></p>
+    <div class="actions"><button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button><button class="btn sm" data-act="rejectSlip" data-id="${b.id}">สลิปไม่ถูกต้อง</button><button class="btn sm pri" data-act="okSlipRow" data-id="${b.id}" id="sb_${b.id}">ยืนยันรับเงิน</button></div>`:''}</div></article>`).join('')}</div>`
   :`<section class="panel"><p style="margin:0">ยังไม่มีสลิปรอตรวจ ✅</p></section>`}`}
 function vPaidHist(){const L=[];allBills().forEach(b=>(b.payments||[]).forEach(x=>L.push({b,x})));allBills().filter(b=>b.status==='paid'&&!(b.payments||[]).length).forEach(b=>L.push({b,x:{at:b.paidAt,amount:b.total,method:b.payMethod}}));
   L.sort((a,b)=>String(b.x.at).localeCompare(String(a.x.at)));const top=L.slice(0,100);
   return `<div class="head"><div><h1>รับเงินแล้ว</h1><p>รายการรับเงินล่าสุด 100 รายการ ทั้งจากสลิปและรับเอง</p></div></div>${billTabs()}
   ${top.length?`<div class="tw"><table><thead><tr><th>วันที่รับ</th><th>ห้อง</th><th>ผู้เช่า</th><th>บิล</th><th>ช่องทาง</th><th class="num">จำนวนเงิน</th><th></th></tr></thead><tbody>${top.map(({b,x})=>`<tr><td class="nowrap">${thDate(x.at)}</td><td class="nowrap"><b>${esc(roomNo(b.roomId))}</b></td><td>${esc(b.tenantName||'')}</td><td class="nowrap">${b.kind==='movein'?'ค่าแรกเข้า':monthLabel(b.month)}</td><td>${esc(x.method||'')}${x.slip?' · สลิป':''}</td><td class="num"><b>${baht(x.amount)}</b></td><td class="num"><button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button></td></tr>`).join('')}</tbody></table></div>`:`<section class="panel"><p style="margin:0">ยังไม่มีรายการรับเงิน</p></section>`}`}
+function slipPrev(inp){const due=Number(inp.dataset.due)||0,a=Number(inp.value)||0,k=inp.id==='slipAmt'?'dlg':inp.id.slice(3),p=document.getElementById('sp_'+k),bt=document.getElementById('sb_'+k);if(!p)return;
+  const rem=round2(due-a);if(a<=0){p.textContent='ใส่ยอดเงินในสลิป';p.className='sprev';if(bt)bt.textContent='ยืนยันรับเงิน';return}
+  if(rem>0){p.textContent=`ผ่อนชำระ · ยืนยันสลิปนี้แล้วยังค้าง ${baht(rem)} บาท`;p.className='sprev part';if(bt)bt.textContent=`ยืนยันสลิป (ผ่อน ${baht(a)})`}
+  else{p.textContent=rem<0?`ชำระครบ (โอนเกิน ${baht(-rem)} บาท)`:'ชำระครบยอด';p.className='sprev full';if(bt)bt.textContent='ยืนยันรับเงิน (ครบ)'}}
+document.addEventListener('input',e=>{if(e.target.classList?.contains('samtin'))slipPrev(e.target)});
+new MutationObserver(()=>document.querySelectorAll('.samtin:not([data-pv])').forEach(x=>{x.dataset.pv=1;slipPrev(x)})).observe(document.documentElement,{childList:true,subtree:true});
 function loadSlipImgs(){if(!sb?.storage)return;document.querySelectorAll('.sthumb[data-path]:not([data-ok])').forEach(e=>{e.dataset.ok=1;sb.storage.from('slips').createSignedUrl(e.dataset.path,3600).then(({data,error})=>{if(error||!data){e.textContent='เปิดสลิปไม่ได้';return}e.innerHTML=`<a href="${data.signedUrl}" target="_blank" rel="noopener" aria-label="เปิดสลิปขนาดเต็ม"><img src="${data.signedUrl}" alt="สลิปโอนเงิน"></a>`})})}
 function vBills(){if(billTab==='slip')return vSlips();if(billTab==='hist')return vPaidHist();
   const list=billRows();const can=list.filter(x=>!x.b&&readingOk(x.r));
@@ -1200,7 +1207,7 @@ function billDlg(b){
   const open=b.status==='unpaid'&&canWrite;
   openDlg(`<div class="dlg">${dHead('บิลห้อง '+roomNo(b.roomId))}
   ${paperHTML(b)}
-  ${b.slip?`<div class="slipbox"><div><b>สลิปจากผู้เช่า</b><small>ส่งเมื่อ ${thDT(b.slip.at)}</small></div><div id="slipImg" class="slipimg">กำลังโหลดสลิป</div>${open?`<label class="f" style="margin-top:8px">ยอดเงินในสลิป (บาท)<input id="slipAmt" type="number" step="any" min="0" value="${dueOf(b)}"></label><div class="actions"><button class="btn" data-act="rejectSlip" data-id="${b.id}">สลิปไม่ถูกต้อง</button><button class="btn pri" data-act="okSlip" data-id="${b.id}">ยืนยันรับเงินตามยอดนี้</button></div>`:''}</div>`:''}
+  ${b.slip?`<div class="slipbox"><div><b>สลิปจากผู้เช่า</b><small>ส่งเมื่อ ${thDT(b.slip.at)}</small></div><div id="slipImg" class="slipimg">กำลังโหลดสลิป</div>${open?`<label class="f" style="margin-top:8px">ยอดเงินที่ลูกค้าโอนมา (ตามสลิป)<input id="slipAmt" class="samtin" data-due="${dueOf(b)}" type="number" step="any" min="0" value="${dueOf(b)}"></label><p class="sprev" id="sp_dlg" aria-live="polite"></p><div class="actions"><button class="btn" data-act="rejectSlip" data-id="${b.id}">สลิปไม่ถูกต้อง</button><button class="btn pri" data-act="okSlip" data-id="${b.id}" id="sb_dlg">ยืนยันรับเงินตามยอดนี้</button></div>`:''}</div>`:''}
   ${(b.payments||[]).length?`<div class="panel"><h2>ประวัติการชำระ</h2>${b.payments.map((x,i)=>`<div class="xrow"><span style="flex:1">${thDate(x.at)} · ${esc(x.method||'')}${x.slip?' · มีสลิป':''}</span><b>${baht(x.amount)} บาท</b>${canWrite?`<button class="btn sm" data-act="delPay" data-i="${i}" data-id="${b.id}">ลบ</button>`:''}</div>`).join('')}<p style="margin:6px 0 0"><b>ชำระแล้ว ${baht(paidOf(b))} · คงเหลือ ${baht(dueOf(b))} บาท</b></p></div>`:''}
   ${open&&b.kind!=='movein'?`<div class="panel"><h2>ค่าเช่าห้องในบิลนี้</h2><div class="xrow"><input id="rentEd" type="number" min="0" step="any" value="${Number(b.rent)||0}" aria-label="ค่าเช่าห้องในบิลนี้"><button class="btn sm" data-act="rentSave" data-id="${b.id}">บันทึกค่าเช่า</button></div><p style="color:var(--muted);margin:4px 0 0">แก้เฉพาะบิลนี้ ค่าเช่าในสัญญาไม่เปลี่ยน${b.rentPrepaid?' · ตอนนี้ไม่คิดค่าเช่าเพราะเก็บแล้วในบิลแรกเข้า':''}</p></div>`:''}
   ${open?`<div class="panel"><h2>รายการเพิ่มเติม</h2><p style="color:var(--muted)">ค่าปรับ ค่าซ่อม หรือส่วนลด ใส่ยอดติดลบได้</p><div id="xs">${(b.extras||[]).map((x,i)=>`<div class="xrow"><input aria-label="ชื่อรายการ" id="xl${i}" value="${esc(x.label)}"><input aria-label="จำนวนเงิน" id="xa${i}" type="number" step="any" value="${x.amount}"><button class="btn sm" data-act="xDel" data-i="${i}" data-id="${b.id}">ลบ</button></div>`).join('')}</div>
