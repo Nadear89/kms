@@ -900,8 +900,8 @@ const ICON={"home": "<path d=\"M3 10.5 12 3l9 7.5\"/><path d=\"M5 9v12h14V9\"/><
 const ico=k=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 ICON.repairs='<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.3-.5-.5-2.3z"/>';
 function renderNav(){
-  const late=allBills().filter(isLate).length,rnew=openRepairs().filter(x=>x.status==='new').length,napp=apps().length;
-  $('#nav').innerHTML=Object.entries(VIEWS).filter(([k])=>allowed(k)).map(([k,l])=>`<a href="#${k}" ${view()===k||(k==='meter'&&view()==='meterfast')?'aria-current="page"':''}>${ico(k)}<span>${l}</span>${k==='bills'&&late?`<span class="n">${late}</span>`:''}${k==='repairs'&&rnew?`<span class="n">${rnew}</span>`:''}${k==='tenants'&&napp?`<span class="n">${napp}</span>`:''}</a>`).join('');
+  const nslip=allBills().filter(b=>b.slip&&b.status==='unpaid').length,rnew=openRepairs().filter(x=>x.status==='new').length,napp=apps().length;
+  $('#nav').innerHTML=Object.entries(VIEWS).filter(([k])=>allowed(k)).map(([k,l])=>`<a href="#${k}" ${view()===k||(k==='meter'&&view()==='meterfast')?'aria-current="page"':''}>${ico(k)}<span>${l}</span>${k==='bills'&&nslip?`<span class="n" title="สลิปรอตรวจ ${nslip} ใบ" aria-label="สลิปรอตรวจ ${nslip} ใบ">${nslip}</span>`:''}${k==='repairs'&&rnew?`<span class="n">${rnew}</span>`:''}${k==='tenants'&&napp?`<span class="n">${napp}</span>`:''}</a>`).join('');
   $('#logoutBtn').innerHTML=ico('logout')+'<span>ออกจากระบบ</span>';
   $('#brand').innerHTML='<img src="favicon-192.png" alt="" class="logo"><span>'+esc(S.setup.name||'หอพัก')+'<small>ระบบหลังบ้าน</small></span>';
 }
@@ -1383,7 +1383,7 @@ document.addEventListener('change',async e=>{const t=e.target;
     if(t.value!==''&&v==null){toast('กรอกเป็นตัวเลขเท่านั้น');return}
     const{id:_,...old}=S.meters[id]||{};await put('meters',id,{...r,...old,roomId:rid,month,[t.dataset.m]:v,readAt:nowLocal()})}
 });
-addEventListener('hashchange',()=>{scrollTo(0,0);paint()});
+addEventListener('hashchange',()=>{scrollTo(0,0);if(location.hash==='#bills'&&slipBills().length)billTab='slip';paint()});
 
 /* ---------- boot ---------- */
 let last=null;
