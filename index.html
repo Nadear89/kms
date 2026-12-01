@@ -546,6 +546,8 @@ const roomNo=rid=>{const r=S.rooms[rid];if(!r)return '-';return r.number+(multi(
 const rate=k=>Number(S.setup[k])||0;
 const rates=()=>({water:rate('waterRate'),elec:rate('elecRate'),waterMin:rate('waterMin'),elecMin:rate('elecMin'),common:rate('common')});
 const meterId=(m,r)=>m+'_'+r;
+/* เดือนที่ทำงาน: ต้นเดือนจนถึงวันเปลี่ยนรอบ ยังทำบิลของเดือนก่อน */
+function workMonth(){const t=todayStr(),d=Number(t.slice(8,10)),sw=Number(S.setup.billSwitchDay)||10;return d<=sw?shiftMonth(t.slice(0,7),-1):t.slice(0,7)}
 function dueDateFor(m){return shiftMonth(m,1)+'-'+pad(Math.min(28,Number(S.setup.dueDay)||5))}
 function prevReading(rid,m){
   const t=tenantOf(rid),r=S.rooms[rid]||{},f1=t?.moveInAt?.slice(0,7)||'',floor=(r.baseMonth||'')>f1?r.baseMonth:f1;
@@ -832,12 +834,14 @@ function billRows(){
   rooms().forEach(r=>{if(!seen.has(r.id)&&!r.closed){const a=appFor(r.id);if(a)out.push({rid:r.id,no:roomNo(r.id),name:a.name,pend:true,r:reading(r.id,month)})}});
   return out.sort((a,b)=>String(a.no).localeCompare(String(b.no),'th',{numeric:true}));
 }
+function olderBox(){const L=allBills().filter(b=>b.status==='unpaid'&&b.kind!=='movein'&&b.month<month).sort((a,b)=>String(a.roomNumber).localeCompare(String(b.roomNumber),'th',{numeric:true})||a.month.localeCompare(b.month));if(!L.length)return '';
+  return `<section class="panel"><h2>ค้างชำระจากเดือนก่อน (${L.length} บิล · ${baht(L.reduce((a,b)=>a+dueOf(b),0))} บาท)</h2><div class="tw"><table><thead><tr><th>ห้อง</th><th>ผู้เช่า</th><th>บิลเดือน</th><th class="num">คงเหลือ</th><th>สถานะ</th><th></th></tr></thead><tbody>${L.map(b=>`<tr><td class="nowrap"><b>${esc(roomNo(b.roomId))}</b></td><td>${esc(b.tenantName||'')}</td><td class="nowrap">${monthLabel(b.month)}</td><td class="num"><b>${baht(dueOf(b))}</b></td><td>${billPill(b)}</td><td class="num nowrap"><button class="btn sm" data-act="copyBill" data-id="${b.id}" aria-label="คัดลอกบิลส่งลูกค้า">📋 คัดลอก</button> <button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button></td></tr>`).join('')}</tbody></table></div></section>`}
 function moveinBox(){const L=allBills().filter(b=>b.kind==='movein'&&(b.month===month||b.status==='unpaid')).sort((a,b)=>String(a.roomNumber).localeCompare(String(b.roomNumber),'th',{numeric:true}));if(!L.length)return '';
   return `<section class="panel"><h2>บิลแรกเข้า (ทำสัญญาใหม่)</h2><div class="tw"><table><thead><tr><th>ห้อง</th><th>ผู้เช่า</th><th>เข้าพัก</th><th class="num">ยอดรวม</th><th>สถานะ</th><th></th></tr></thead><tbody>${L.map(b=>`<tr><td class="nowrap"><b>${esc(roomNo(b.roomId))}</b></td><td>${esc(b.tenantName)}</td><td class="nowrap">${thDate(b.moveInAt)}</td><td class="num"><b>${baht(b.total)}</b>${paidOf(b)>0&&b.status!=='paid'?`<small style="display:block;color:var(--muted)">ชำระแล้ว ${baht(paidOf(b))}</small>`:''}</td><td>${billPill(b)}</td><td class="num nowrap"><button class="btn sm" data-act="copyBill" data-id="${b.id}" aria-label="คัดลอกบิลส่งลูกค้า ห้อง ${esc(b.roomNumber)}">📋 คัดลอก</button> <button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button></td></tr>`).join('')}</tbody></table></div></section>`}
 let billTab='bill';
 const slipBills=()=>allBills().filter(b=>b.slip&&b.status==='unpaid').sort((a,b)=>String(a.slip.at).localeCompare(String(b.slip.at)));
 function billTabs(){const n=slipBills().length,t=(k,l)=>`<button class="fchip" data-act="billTab" data-id="${k}" aria-pressed="${billTab===k}">${l}</button>`;
-  return `<div class="chips" role="tablist" style="margin-bottom:14px">${t('bill','🧾 ทำบิล')}${t('slip',`🔍 ตรวจสอบสลิป ${n?`<b class="nb">${n}</b>`:''}`)}${t('hist','✅ รับเงินแล้ว')}</div>`}
+  return `<div class="chips" role="tablist" style="margin-bottom:14px">${t('bill','🧾 ทำบิล')}${t('slip',`🔍 ตรวจสอบสลิป ${n?`<b class="nb">${n}</b>`:''}`)}${t('hist','✅ รับเงินแล้ว')}${t('slog','📜 ประวัติสลิป')}</div>`}
 function vSlips(){const L=slipBills();setTimeout(loadSlipImgs,0);
   return `<div class="head"><div><h1>ตรวจสอบสลิป</h1><p>สลิปที่ลูกค้าส่งจากลิงก์บิล เรียงจากส่งก่อน ตรวจยอดในสลิปแล้วกดยืนยัน (ยอดไม่ครบระบบจะคิดเป็นผ่อนชำระ)</p></div></div>${billTabs()}
   ${L.length?`<div class="slipgrid">${L.map(b=>`<article class="slipcard"><div class="slipimg sthumb" data-path="${esc(b.slip.path)}">กำลังโหลดสลิป</div>
@@ -857,8 +861,15 @@ function slipPrev(inp){const due=Number(inp.dataset.due)||0,a=Number(inp.value)|
   else{p.textContent=rem<0?`ชำระครบ (โอนเกิน ${baht(-rem)} บาท)`:'ชำระครบยอด';p.className='sprev full';if(bt)bt.textContent='ยืนยันรับเงิน (ครบ)'}}
 document.addEventListener('input',e=>{if(e.target.classList?.contains('samtin'))slipPrev(e.target)});
 new MutationObserver(()=>document.querySelectorAll('.samtin:not([data-pv])').forEach(x=>{x.dataset.pv=1;slipPrev(x)})).observe(document.documentElement,{childList:true,subtree:true});
+function vSlipLog(){const L=[];allBills().forEach(b=>(b.slipLog||[]).forEach((x,i)=>L.push({b,x,i})));L.sort((a,b)=>String(b.x.when).localeCompare(String(a.x.when)));setTimeout(loadSlipImgs,0);
+  return `<div class="head"><div><h1>ประวัติการตรวจสลิป</h1><p>สลิปที่ยืนยันแล้วและที่ตีกลับ ล่าสุด 60 รายการ · สลิปที่กดว่าไม่ถูกต้องผิด นำกลับมาตรวจใหม่ได้</p></div></div>${billTabs()}
+  ${L.length?`<div class="slipgrid">${L.slice(0,60).map(({b,x,i})=>`<article class="slipcard"><div class="slipimg sthumb" data-path="${esc(x.path||'')}">กำลังโหลดสลิป</div><div class="sinfo">
+    <div class="srow"><b class="sroom">ห้อง ${esc(roomNo(b.roomId))}</b>${x.act==='ok'?`<span class="pill ok">ยืนยัน ${baht(x.amount)}</span>`:`<span class="pill crit">ไม่ถูกต้อง${x.restored?' · นำกลับแล้ว':''}</span>`}</div><span>${esc(b.tenantName||'')}</span>
+    <small>${b.kind==='movein'?'ค่าแรกเข้า':'บิลเดือน '+monthLabel(b.month)} · ส่ง ${thDT(x.at)}</small><small>ตรวจ ${thDT(x.when)}${x.by?' · '+esc(x.by.split('@')[0]):''}</small>
+    <div class="actions"><button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button>${canWrite&&x.act==='reject'&&!x.restored&&b.status==='unpaid'&&!b.slip?`<button class="btn sm pri" data-act="restoreSlip" data-id="${b.id}" data-i="${i}">↩ นำกลับมาตรวจใหม่</button>`:''}</div></div></article>`).join('')}</div>`
+  :`<section class="panel"><p style="margin:0">ยังไม่มีประวัติ (เริ่มเก็บตั้งแต่อัปเดตนี้)</p></section>`}`}
 function loadSlipImgs(){if(!sb?.storage)return;document.querySelectorAll('.sthumb[data-path]:not([data-ok])').forEach(e=>{e.dataset.ok=1;sb.storage.from('slips').createSignedUrl(e.dataset.path,3600).then(({data,error})=>{if(error||!data){e.textContent='เปิดสลิปไม่ได้';return}e.innerHTML=`<a href="${data.signedUrl}" target="_blank" rel="noopener" aria-label="เปิดสลิปขนาดเต็ม"><img src="${data.signedUrl}" alt="สลิปโอนเงิน"></a>`})})}
-function vBills(){if(billTab==='slip')return vSlips();if(billTab==='hist')return vPaidHist();
+function vBills(){if(billTab==='slip')return vSlips();if(billTab==='slog')return vSlipLog();if(billTab==='hist')return vPaidHist();
   const list=billRows();const can=list.filter(x=>!x.b&&readingOk(x.r));
   const issued=list.filter(x=>x.b);const sum=f=>issued.filter(x=>f(x.b)).reduce((a,x)=>a+x.b.total,0);
   const rows=list.map(x=>{const b=x.b,prev=!b&&readingOk(x.r)?buildBill(x.rid,month):null,show=b||prev;
@@ -869,6 +880,7 @@ function vBills(){if(billTab==='slip')return vSlips();if(billTab==='hist')return
   <div class="stats"><div class="stat"><b>${issued.length}/${list.length}</b><span>ออกบิลแล้ว</span></div><div class="stat"><b>${baht(sum(()=>true))}</b><span>ยอดบิลเดือนนี้</span></div><div class="stat"><b>${baht(sum(b=>b.status==='paid'))}</b><span>ชำระแล้ว</span></div><div class="stat ${sum(b=>isLate(b))?'crit':''}"><b>${baht(sum(b=>b.status==='unpaid'))}</b><span>รอชำระ</span></div></div>
   <div class="row"><button class="btn pri" data-act="issueAll" ${can.length&&canWrite?'':'disabled'}>ออกบิลทุกห้องที่พร้อม (${can.length})</button>${dl&&issued.length?'<button class="btn" data-act="csv">ดาวน์โหลด CSV</button>':''}</div>
   ${moveinBox()}
+  ${olderBox()}
   ${rows?`<div class="tw"><table><thead><tr><th>ห้อง</th><th>ผู้เช่า</th><th class="num">น้ำ (หน่วย)</th><th class="num">ไฟ (หน่วย)</th><th class="num">ยอดรวม</th><th>สถานะ</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">เดือนนี้ยังไม่มีห้องที่ต้องออกบิล</div>'}`;
 }
 function vSetup(){
@@ -891,7 +903,7 @@ function vSetup(){
   <fieldset><legend>ข้อมูลในสัญญาเช่า</legend><label class="f">ชื่อผู้ให้เช่า<input name="ownerName" value="${v('ownerName')}" placeholder="นางขวัญตา โพธิ์โสภา"></label><label class="f">ค่าปรับชำระช้า (บาท/วัน)<input name="lateFee" type="number" min="0" step="any" value="${v('lateFee')}" placeholder="50"></label>
   <label class="f full">ที่อยู่ผู้ให้เช่า<input name="ownerAddress" value="${v('ownerAddress')}" placeholder="บ้านเลขที่ 1295/1 ถ.ราชการรถไฟ ต.เมืองเหนือ อ.เมืองศรีสะเกษ จ.ศรีสะเกษ"></label>
   <label class="f">พยานคนที่ 1<input name="witness1" value="${v('witness1')}" placeholder="นางสิริยาภรณ์ ธนาเจริญวานิชย์"></label><label class="f">พยานคนที่ 2<input name="witness2" value="${v('witness2')}" placeholder="นางสาวพิมพิลักษณ์ สุพิณ"></label></fieldset>
-  <fieldset><legend>อัตราค่าบริการ</legend>${fld('waterRate','ค่าน้ำ (บาท/หน่วย)','number')}${fld('waterMin','ค่าน้ำขั้นต่ำ (บาท/เดือน)','number')}${fld('elecRate','ค่าไฟ (บาท/หน่วย)','number')}${fld('elecMin','ค่าไฟขั้นต่ำ (บาท/เดือน)','number')}${fld('common','ค่าส่วนกลาง (บาท/เดือน)','number')}${fld('cleanFee','ค่าทำความสะอาดตอนย้ายออก (บาท)','number')}${fld('dueDay','ครบกำหนดชำระวันที่ของเดือนถัดไป','number','max="28"')}</fieldset>
+  <fieldset><legend>อัตราค่าบริการ</legend>${fld('waterRate','ค่าน้ำ (บาท/หน่วย)','number')}${fld('waterMin','ค่าน้ำขั้นต่ำ (บาท/เดือน)','number')}${fld('elecRate','ค่าไฟ (บาท/หน่วย)','number')}${fld('elecMin','ค่าไฟขั้นต่ำ (บาท/เดือน)','number')}${fld('common','ค่าส่วนกลาง (บาท/เดือน)','number')}${fld('cleanFee','ค่าทำความสะอาดตอนย้ายออก (บาท)','number')}${fld('dueDay','ครบกำหนดชำระวันที่ของเดือนถัดไป','number','max="28"')+fld('billSwitchDay','เปิดหน้าทำบิล/จดมิเตอร์เป็นเดือนใหม่ตั้งแต่วันที่ (ก่อนหน้านั้นยังเป็นเดือนก่อน)','number','min="1" max="28" placeholder="10"')}</fieldset>
   <fieldset><legend>บัญชีรับเงิน</legend>${fld('bankName','ธนาคาร','text','placeholder="เช่น กสิกรไทย"')}${fld('accNo','เลขบัญชี','text','inputmode="numeric" placeholder="เช่น 123-4-56789-0"')}<label class="f full">ชื่อบัญชี<input name="accName" value="${v('accName')}"></label>${fld('promptpay','พร้อมเพย์ (ไม่ใส่ก็ได้ ถ้าใส่บิลจะมี QR)')}<label class="f full">หมายเหตุท้ายบิล<input name="billNote" value="${v('billNote')}"></label></fieldset>
   <div class="row"><button class="btn pri" ${canWrite?'':'disabled'}>บันทึกการตั้งค่า</button><button class="btn" type="button" data-act="backup">สำรองข้อมูลเป็นไฟล์</button><label class="btn">นำเข้าไฟล์สำรอง<input type="file" id="imp" accept=".json" hidden></label></div></form>`;
 }
@@ -1248,16 +1260,19 @@ pendIn:e=>{const r=S.rooms[e.dataset.id],v=r.pending||{};tenantForm({name:v.name
   cancelNotice:async e=>{const{id,noticeAt,planOut,noticeNote,...t}=S.tenants[e.dataset.id];closeDlg();if(await ask('ยกเลิกแจ้งออก?',`${t.name} จะกลับเป็นผู้เข้าพักตามปกติ`,'ยกเลิกแจ้งออก',false)&&await put('tenants',id,t))toast('ยกเลิกแจ้งออกแล้ว')},
   cancelResv:async e=>{const{id,reservation,...r}=S.rooms[e.dataset.id];closeDlg();if(await ask('ยกเลิกการจอง?',`การจองของ ${reservation?.name||''} จะถูกลบ`,'ยกเลิกการจอง')&&await put('rooms',id,r))toast('ยกเลิกการจองแล้ว')},
   checkIn:e=>{const r=S.rooms[e.dataset.id],v=r.reservation||{};tenantForm({name:v.name,phone:v.phone,note:v.deposit?'เงินจอง '+v.deposit+' บาท':(v.note||''),moveInAt:v.date&&v.date>=todayStr()?v.date+'T12:00':''},r.id)},
-  okSlip:async e=>{const b=S.bills[e.dataset.id],a=Number($('#slipAmt')?.value)||0;if(a<=0)return toast('ใส่ยอดเงินในสลิป');const{slip,...r}=b;await addPay(r,{at:todayStr(),amount:a,method:'โอน (สลิป)',slip:slip?.path})},
+  okSlip:async e=>{const b=S.bills[e.dataset.id],a=Number($('#slipAmt')?.value)||0;if(a<=0)return toast('ใส่ยอดเงินในสลิป');const{slip,...r}=b;r.slipLog=[...(b.slipLog||[]),{path:slip?.path,at:slip?.at,act:'ok',amount:a,by:ME||'',when:new Date().toISOString()}];await addPay(r,{at:todayStr(),amount:a,method:'โอน (สลิป)',slip:slip?.path})},
   delPay:async e=>{const b=S.bills[e.dataset.id],L=(b.payments||[]).slice();L.splice(Number(e.dataset.i),1);const{id,paidAt,payMethod,...r}=b;const n={...r,payments:L,status:'unpaid'};if(await put('bills',id,n)){billDlg({...n,id});toast('ลบรายการชำระแล้ว')}},
-  rejectSlip:async e=>{const{id,slip,...b}=S.bills[e.dataset.id];closeDlg();if(await ask('สลิปไม่ถูกต้อง?','ระบบจะลบสลิปนี้ออกจากบิล ผู้เช่าส่งสลิปใหม่ได้จากลิงก์เดิม','ลบสลิป')){if(await put('bills',id,b)){sb.storage.from('slips').remove([slip.path]).catch(()=>{});toast('ลบสลิปแล้ว แจ้งผู้เช่าส่งใหม่')}}},
+  rejectSlip:async e=>{const{id,slip,...b}=S.bills[e.dataset.id];closeDlg();if(!await ask('ยืนยันว่าสลิปไม่ถูกต้อง?',`ห้อง ${b.roomNumber} · สลิปจะออกจากรายการรอตรวจ และเก็บไว้ในแท็บ "ประวัติสลิป" นำกลับมาตรวจใหม่ได้ ผู้เช่าส่งสลิปใหม่ได้จากลิงก์เดิม`,'สลิปไม่ถูกต้อง'))return;
+    if(await put('bills',id,{...b,slipLog:[...(b.slipLog||[]),{path:slip.path,at:slip.at,act:'reject',by:ME||'',when:new Date().toISOString()}]}))toast('ย้ายสลิปไปประวัติแล้ว แจ้งผู้เช่าส่งใหม่')},
+  restoreSlip:async e=>{const b=S.bills[e.dataset.id],i=Number(e.dataset.i),L=(b.slipLog||[]).slice(),x=L[i];if(!x)return;if(b.status!=='unpaid')return toast('บิลนี้ไม่ได้รอชำระแล้ว');if(b.slip)return toast('บิลนี้มีสลิปใหม่รอตรวจอยู่ ตรวจใบนั้นก่อน');
+    L[i]={...x,restored:new Date().toISOString()};const{id,...r}=b;if(await put('bills',id,{...r,slip:{path:x.path,at:x.at},slipLog:L})){billTab='slip';paint();toast('นำสลิปกลับมารอตรวจแล้ว')}},
   assignB:()=>assignForm(),
   selGrp:e=>{const box=document.querySelector(`.pick[data-g="${e.dataset.id}"]`);const all=[...box.querySelectorAll('.ak')];const on=!all.every(x=>x.checked);all.forEach(x=>x.checked=on);akCount()},
   selNone:()=>{document.querySelectorAll('.ak').forEach(x=>x.checked=false);akCount()},
   repairDlg:e=>repairDlg(e.dataset.id),newRepair:()=>newRepairForm(),
   repTab:e=>{repTab=e.dataset.id;paint()},
 billTab:e=>{billTab=e.dataset.id;paint()},
-okSlipRow:async e=>{const b=S.bills[e.dataset.id],a=Number($('#sa_'+b.id)?.value)||0;if(a<=0)return toast('ใส่ยอดเงินในสลิป');const{slip,...r}=b;await addPay(r,{at:todayStr(),amount:a,method:'โอน (สลิป)',slip:slip?.path},true)},
+okSlipRow:async e=>{const b=S.bills[e.dataset.id],a=Number($('#sa_'+b.id)?.value)||0;if(a<=0)return toast('ใส่ยอดเงินในสลิป');const{slip,...r}=b;r.slipLog=[...(b.slipLog||[]),{path:slip?.path,at:slip?.at,act:'ok',amount:a,by:ME||'',when:new Date().toISOString()}];await addPay(r,{at:todayStr(),amount:a,method:'โอน (สลิป)',slip:slip?.path},true)},
   copyText:e=>navigator.clipboard.writeText(e.dataset.id).then(()=>toast('คัดลอกลิงก์แล้ว'),()=>toast(e.dataset.id)),
   copyRepairLink:()=>navigator.clipboard.writeText(repairLink()).then(()=>toast('คัดลอกลิงก์แล้ว นำไปใส่ใน Rich Menu ของ LINE OA'),()=>toast(repairLink())),
   delRepair:async e=>{const id=e.dataset.id,x=S.repairs[id];closeDlg();if(await ask('ลบรายการแจ้งซ่อม?','ลบแล้วกู้คืนไม่ได้','ลบ')){if(await del('repairs',id)&&x.media?.length)sb.storage.from('repairs').remove(x.media.map(m=>m.path)).catch(()=>{})}},
@@ -1363,7 +1378,7 @@ const FORM={
   curMeter:async(d,rid)=>{const w=num(d.waterCur),el=num(d.elecCur),r=reading(rid,month);if(w==null||el==null)return toast('กรอกเป็นตัวเลข');if(w<r.waterPrev||el<r.elecPrev)return toast('เลขครั้งนี้ต้องไม่น้อยกว่าเลขครั้งก่อน');
     const mid=meterId(month,rid),{id:_,...old}=S.meters[mid]||{};if(!await put('meters',mid,{...r,...old,roomId:rid,month,waterCur:w,elecCur:el,readAt:nowLocal()}))return;
     const b=S.bills[mid];if(b&&b.status==='unpaid'){const n=buildBill(rid,month,b);if(n){const{id:__,...bb}=n;await put('bills',mid,{...bb,slip:b.slip});toast('แก้เลขและคำนวณบิลใหม่แล้ว')}}else toast('แก้เลขมิเตอร์แล้ว');closeDlg()},
-  setup:async d=>{const n={...S.setup,...d,buildings:S.setup.buildings};if(!n.buildings)delete n.buildings;if(n.accNo?.trim())n.bank=`โอนเข้าบัญชี ${n.bankName||''} เลขที่ ${n.accNo.trim()}${n.accName?' ชื่อบัญชี '+n.accName:''}`.replace(/\s+/g,' ');['waterRate','waterMin','elecRate','elecMin','common','dueDay','cleanFee'].forEach(k=>n[k]=num(d[k])||0);if(d.lateFee===''||d.lateFee==null)delete n.lateFee;else n.lateFee=num(d.lateFee)||0;delete n.id;await put('setup','main',n);toast('บันทึกการตั้งค่าแล้ว')}
+  setup:async d=>{const n={...S.setup,...d,buildings:S.setup.buildings};if(!n.buildings)delete n.buildings;if(n.accNo?.trim())n.bank=`โอนเข้าบัญชี ${n.bankName||''} เลขที่ ${n.accNo.trim()}${n.accName?' ชื่อบัญชี '+n.accName:''}`.replace(/\s+/g,' ');['waterRate','waterMin','elecRate','elecMin','common','dueDay','cleanFee','billSwitchDay'].forEach(k=>n[k]=num(d[k])||0);if(d.lateFee===''||d.lateFee==null)delete n.lateFee;else n.lateFee=num(d.lateFee)||0;delete n.id;await put('setup','main',n);toast('บันทึกการตั้งค่าแล้ว')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=ACT[b.dataset.act];if(f){e.preventDefault();f(b)}});
 function akCount(){const n=document.querySelectorAll('.ak:checked').length,e=document.getElementById('akN');if(e)e.textContent=n?`เลือกแล้ว ${n} ห้อง`:'ยังไม่ได้เลือกห้อง'}
@@ -1403,7 +1418,7 @@ async function start(){
   let{data:st,error:se}=await sb.from('staff').select('email,role,name');if(se){({data:st}=await sb.from('staff').select('email'))}
   denied=!st?.length;const mine=(st||[]).find(x=>String(x.email).toLowerCase()===ME)||st?.[0];ROLE=mine?.role||'owner';
   document.body.classList.remove('r-owner','r-manager','r-worker');document.body.classList.add('r-'+ROLE);
-  try{if(!denied)await refresh();ready=true;paint()}catch(e){$('#view').innerHTML='<div class="empty">ติดต่อฐานข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วโหลดหน้านี้อีกครั้ง</div>';return}
+  try{if(!denied)await refresh();ready=true;month=workMonth();paint()}catch(e){$('#view').innerHTML='<div class="empty">ติดต่อฐานข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วโหลดหน้านี้อีกครั้ง</div>';return}
   setInterval(()=>{if(!denied&&!document.hidden)refresh().catch(()=>{})},30000);
   addEventListener('focus',()=>{if(!denied)refresh().catch(()=>{})});
 }
