@@ -366,6 +366,8 @@ body.r-worker a[href="#bills"]{display:none!important}
 .pill.wait{background:#FFF3C4;color:#7A5200;box-shadow:inset 0 0 0 1px #E5A800}
 .sprev{margin:4px 0 0;font-size:.88rem;font-weight:600;color:var(--muted)}.sprev.part{color:#C62828}.sprev.full{color:#1C7A4A}
 .mobills{gap:6px}.mob{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}.ckb.sub{margin-left:26px;font-size:.9rem;color:#7A5200}.ckb.sub input:disabled+*{opacity:.5}
+.tw.canx{cursor:grab}.tw.dragging{cursor:grabbing;user-select:none}.tw.dragging *{cursor:grabbing!important}
+.tw::-webkit-scrollbar{height:10px}.tw::-webkit-scrollbar-thumb{background:#B8C7C1;border-radius:6px}.tw::-webkit-scrollbar-track{background:#EEF2F0;border-radius:6px}
 /* room states */
 .s-on{--c:#2E9E5B;--b:#E6F6EC;--l:#A6DBBB}
 .s-free{--c:#A9B2AC;--b:#FAFBFA;--l:#D9DEDA}
@@ -949,6 +951,14 @@ function thSync(x){const w=x.nextElementSibling;if(!w?.classList.contains('thd')
 function thAll(){document.querySelectorAll('input[type=date],input[type=datetime-local]').forEach(thPick);document.querySelectorAll('input[data-th]').forEach(thSync)}
 new MutationObserver(thAll).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('click',()=>setTimeout(thAll,0));
+/* ตารางกว้าง: คลิกค้างแล้วลากเลื่อนซ้าย-ขวาได้ (เมาส์) */
+(()=>{let d=null;
+  document.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;const w=e.target.closest?.('.tw');if(!w||w.scrollWidth<=w.clientWidth+2||e.target.closest('input,select,textarea,a,label'))return;d={w,x:e.clientX,l:w.scrollLeft,moved:false}});
+  document.addEventListener('pointermove',e=>{if(!d)return;const dx=e.clientX-d.x;if(!d.moved&&Math.abs(dx)<6)return;if(!d.moved){d.moved=true;d.w.classList.add('dragging')}d.w.scrollLeft=d.l-dx;e.preventDefault()});
+  const end=()=>{if(!d)return;const m=d.moved;d.w.classList.remove('dragging');d=null;if(m){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};document.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>document.removeEventListener('click',stop,{capture:true}),0)}};
+  document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+  const mark=()=>document.querySelectorAll('.tw').forEach(w=>w.classList.toggle('canx',w.scrollWidth>w.clientWidth+2));new MutationObserver(()=>requestAnimationFrame(mark)).observe(document.documentElement,{childList:true,subtree:true});addEventListener('resize',mark);
+})();
 const openDlg=h=>{$('#dlgBody').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal()};
 const closeDlg=()=>$('#dlg').close();
 const dHead=t=>`<header><h2>${esc(t)}</h2><button type="button" class="btn sm" data-act="close">ปิด</button></header>`;
