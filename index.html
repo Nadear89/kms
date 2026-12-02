@@ -748,7 +748,7 @@ function vTenants(){
     .sort((a,b)=>(a.status===b.status?String(roomNo(a.roomId)).localeCompare(String(roomNo(b.roomId)),'th',{numeric:true}):a.status==='active'?-1:1));
   const rows=list.map(t=>`<tr><td class="nowrap"><b>${esc(roomNo(t.roomId))}</b></td><td>${esc(t.name)}<small>${esc(t.phone)}</small></td><td class="nowrap">${thDT(t.moveInAt)}</td>
     <td>${t.status==='active'?'<span class="pill ok">พักอยู่</span>':`<span class="pill">ย้ายออก ${thDate(t.moveOutAt)}</span>`}</td>
-    <td class="num nowrap"><button class="btn sm" data-act="editTenant" data-id="${t.id}">เปิด</button></td></tr>`).join('');
+    <td class="num nowrap">${t.status!=='active'&&S.settlements[t.id]?`<button class="btn sm" data-act="settleDlg" data-id="${t.id}">ใบสรุปย้ายออก</button> `:''}<button class="btn sm" data-act="editTenant" data-id="${t.id}">เปิด</button></td></tr>`).join('');
   return `<div class="head"><div><h1>ผู้เช่า</h1><p>พักอยู่ ${activeTenants().length} คน</p></div><div class="row"><input class="search" id="q" type="search" placeholder="ค้นหาชื่อ เบอร์ หรือห้อง" value="${esc(query)}" aria-label="ค้นหาผู้เช่า"><button class="btn pri" data-act="newTenant">รับผู้เช่าใหม่</button></div></div>${sampleNote()}${appsBox()}
   ${rows?`<div class="tw"><table><thead><tr><th>ห้อง</th><th>ผู้เช่า</th><th>วันเวลาเข้าพัก</th><th>สถานะ</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">${q?'ไม่พบผู้เช่าที่ตรงกับคำค้น':'ยังไม่มีผู้เช่า กด "รับผู้เช่าใหม่" เพื่อเริ่ม'}</div>`}`;
 }
@@ -1018,7 +1018,8 @@ function moSummary(d,t,h){return `<div class="phead"><div class="pl"><h3>${esc(h
 function moCalc(){const f=document.querySelector('form[data-form=moveOut]');if(!f)return;const t=S.tenants[f.dataset.id],d=moData(f);$('#moSum').innerHTML=moSummary(d,{...t,roomNumber:S.rooms[t.roomId]?.number},hdrOf({roomId:t.roomId}))}
 function settleText(x){const h=hdrOf({roomId:x.roomId});return [`📄 สรุปย้ายออก / คืนเงินประกัน`,`${h.name}${h.bname?' '+h.bname:''} · ห้อง ${x.roomNumber}`,`คุณ${x.tenantName} · ย้ายออก ${dmy(x.moveOutAt)}`,'',...x.items.map(([l,a])=>`${l}: ${baht(a)}`),'',`รวมหัก ${baht(x.deduct)} บาท`,`เงินประกัน ${baht(x.deposit)} บาท`,x.refund>=0?`คืนเงินผู้เช่า ${baht(x.refund)} บาท`:`ผู้เช่าต้องชำระเพิ่ม ${baht(-x.refund)} บาท`].join('\n')}
 function settleDlg(id){const x=S.settlements[id];if(!x)return;openDlg(`<div class="dlg">${dHead('ใบสรุปย้ายออก ห้อง '+x.roomNumber)}<div class="paper">${moSummary(x,x,hdrOf({roomId:x.roomId}))}<div class="soft">ย้ายออก ${thDT(x.moveOutAt)}${x.note?' · '+esc(x.note):''}</div></div>
-  <div class="actions"><button class="btn" data-act="copySettle" data-id="${id}">คัดลอกข้อความส่ง LINE</button><button class="btn pri" data-act="printSettle" data-id="${id}">🖨 พิมพ์ใบสรุป</button></div></div>`)}
+  ${x.cancelled?`<p class="sprev part">ยกเลิกการย้ายออกแล้ว ${thDT(x.cancelled)}${x.cancelBy?' · '+esc(x.cancelBy.split('@')[0]):''} (ใบนี้เก็บไว้เป็นประวัติ)</p>`:''}
+  <div class="actions">${canWrite&&!x.cancelled&&S.tenants[id]?.status==='moved_out'?`<button class="btn" data-act="undoMoveOut" data-id="${id}">↩ ยกเลิกการย้ายออก</button>`:''}<button class="btn" data-act="copySettle" data-id="${id}">คัดลอกข้อความส่ง LINE</button><button class="btn pri" data-act="printSettle" data-id="${id}">🖨 พิมพ์ใบสรุป</button></div></div>`)}
 const RST={new:'แจ้งใหม่',doing:'กำลังซ่อม',done:'ซ่อมเสร็จ',cancel:'ยกเลิก'};
 const repairs=()=>Object.values(S.repairs).filter(x=>curB()==='all'||!x.roomId||inB(x.roomId)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const openRepairs=()=>repairs().filter(x=>x.status==='new'||x.status==='doing');
@@ -1262,6 +1263,14 @@ pendIn:e=>{const r=S.rooms[e.dataset.id],v=r.pending||{};tenantForm({name:v.name
   checkIn:e=>{const r=S.rooms[e.dataset.id],v=r.reservation||{};tenantForm({name:v.name,phone:v.phone,note:v.deposit?'เงินจอง '+v.deposit+' บาท':(v.note||''),moveInAt:v.date&&v.date>=todayStr()?v.date+'T12:00':''},r.id)},
   okSlip:async e=>{const b=S.bills[e.dataset.id],a=Number($('#slipAmt')?.value)||0;if(a<=0)return toast('ใส่ยอดเงินในสลิป');const{slip,...r}=b;r.slipLog=[...(b.slipLog||[]),{path:slip?.path,at:slip?.at,act:'ok',amount:a,by:ME||'',when:new Date().toISOString()}];await addPay(r,{at:todayStr(),amount:a,method:'โอน (สลิป)',slip:slip?.path})},
   delPay:async e=>{const b=S.bills[e.dataset.id],L=(b.payments||[]).slice();L.splice(Number(e.dataset.i),1);const{id,paidAt,payMethod,...r}=b;const n={...r,payments:L,status:'unpaid'};if(await put('bills',id,n)){billDlg({...n,id});toast('ลบรายการชำระแล้ว')}},
+  undoMoveOut:async e=>{const id=e.dataset.id,x=S.settlements[id],t0=S.tenants[id];if(!x||!t0)return;const other=tenantOf(t0.roomId);
+    if(other&&other.id!==id)return toast(`ห้อง ${roomNo(t0.roomId)} มีผู้เช่าใหม่แล้ว ยกเลิกไม่ได้`);
+    closeDlg();if(!await ask('ยกเลิกการย้ายออก?',`${t0.name} ห้อง ${roomNo(t0.roomId)} จะกลับเป็น "แจ้งออก" (ยังพักอยู่) บิลที่หักจากเงินประกันจะกลับเป็นรอชำระ ใบสรุปเดิมเก็บไว้ในประวัติ แล้วกด "ย้ายออก" ใหม่ได้`,'ยกเลิกการย้ายออก'))return;
+    const U=x.undo||{};const{id:_,...t}=t0;const n={...t,status:'active',planOut:U.tenant?.planOut||String(x.moveOutAt||t.moveOutAt||'').slice(0,10),noticeAt:U.tenant?.noticeAt||t.noticeAt||todayStr()};delete n.moveOutAt;delete n.depositReturned;delete n.settlementId;
+    if(!await put('tenants',id,n))return;
+    const ids=U.bills?U.bills:(x.bills||[]).map(b=>({id:b.id}));for(const u of ids){const b=S.bills[u.id];if(!b||b.payMethod!=='หักจากเงินประกัน'&&!U.bills)continue;const{id:bid,paidAt,payMethod,...r}=b;await put('bills',bid,{...r,status:'unpaid',payments:u.payments||r.payments||[]})}
+    if(U.room){const{id:rid,...r}=S.rooms[t0.roomId];await put('rooms',rid,{...r,waterStart:U.room.waterStart,elecStart:U.room.elecStart,code:U.room.code||r.code})}
+    const{id:_x,...xx}=x;await put('settlements',id,{...xx,cancelled:nowLocal(),cancelBy:ME||''});toast('ยกเลิกการย้ายออกแล้ว ห้องกลับเป็นแจ้งออก')},
   rejectSlip:async e=>{const{id,slip,...b}=S.bills[e.dataset.id];closeDlg();if(!await ask('ยืนยันว่าสลิปไม่ถูกต้อง?',`ห้อง ${b.roomNumber} · สลิปจะออกจากรายการรอตรวจ และเก็บไว้ในแท็บ "ประวัติสลิป" นำกลับมาตรวจใหม่ได้ ผู้เช่าส่งสลิปใหม่ได้จากลิงก์เดิม`,'สลิปไม่ถูกต้อง'))return;
     if(await put('bills',id,{...b,slipLog:[...(b.slipLog||[]),{path:slip.path,at:slip.at,act:'reject',by:ME||'',when:new Date().toISOString()}]}))toast('ย้ายสลิปไปประวัติแล้ว แจ้งผู้เช่าส่งใหม่')},
   restoreSlip:async e=>{const b=S.bills[e.dataset.id],i=Number(e.dataset.i),L=(b.slipLog||[]).slice(),x=L[i];if(!x)return;if(b.status!=='unpaid')return toast('บิลนี้ไม่ได้รอชำระแล้ว');if(b.slip)return toast('บิลนี้มีสลิปใหม่รอตรวจอยู่ ตรวจใบนั้นก่อน');
@@ -1343,7 +1352,8 @@ const FORM={
     if(id){closeDlg();toast('บันทึกแล้ว')}else openDlg(`<div class="dlg">${dHead('รับเข้าพักแล้ว')}<p>${esc(data.name)} ห้อง ${esc(roomNo(data.roomId))} ค่าเช่า ${baht(data.rent)} บาท/เดือน</p><div class="actions"><button class="btn" data-act="close">ปิด</button><button class="btn" data-act="viewC" data-id="${tid}">ดูสัญญา</button><button class="btn" data-act="printC" data-id="${tid}">🖨 พิมพ์สัญญา</button><button class="btn pri" data-act="moveinBill" data-id="${tid}">💵 ทำบิลแรกเข้า</button></div></div>`)},
   moveOut:async(d,id)=>{const f=document.querySelector('form[data-form=moveOut]'),m=moData(f),{id:_,...t}=S.tenants[id],room=S.rooms[t.roomId];
     if(m.water.cur<m.water.prev||m.elec.cur<m.elec.prev)return toast('เลขมิเตอร์วันออกต้องไม่น้อยกว่าเลขล่าสุด');
-    const x={tenantId:id,roomId:t.roomId,roomNumber:room?.number||'',tenantName:t.name,moveOutAt:d.moveOutAt,water:m.water,elec:m.elec,clean:m.clean,rentDue:m.rentDue,other:m.other,bills:m.bills,items:m.items,deduct:m.deduct,deposit:m.deposit,refund:m.refund,note:d.note.trim(),at:nowLocal()};
+    const x={tenantId:id,roomId:t.roomId,roomNumber:room?.number||'',tenantName:t.name,moveOutAt:d.moveOutAt,water:m.water,elec:m.elec,clean:m.clean,rentDue:m.rentDue,other:m.other,bills:m.bills,items:m.items,deduct:m.deduct,deposit:m.deposit,refund:m.refund,note:d.note.trim(),at:nowLocal(),by:ME||'',
+      undo:{tenant:{planOut:t.planOut||'',noticeAt:t.noticeAt||''},room:{waterStart:room?.waterStart??0,elecStart:room?.elecStart??0,code:room?.code||''},bills:m.bills.map(b=>({id:b.id,payments:S.bills[b.id]?.payments||[]}))}};
     if(!await put('settlements',id,x))return;
     for(const b of m.bills){const{id:bid,...bb}=S.bills[b.id];await put('bills',bid,{...bb,status:'paid',paidAt:todayStr(),payMethod:'หักจากเงินประกัน'})}
     const n={...t,status:'moved_out',moveOutAt:d.moveOutAt,depositReturned:Math.max(0,m.refund),settlementId:id};delete n.planOut;delete n.noticeAt;await put('tenants',id,n);
