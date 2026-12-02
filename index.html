@@ -568,7 +568,7 @@ function carryFor(rid,m,tid){const me=meterId(m,rid);return allBills().filter(x=
 /* ห้องรอทำสัญญา (ยังไม่มีผู้เช่าในระบบ) ออกบิลได้ ใช้ชื่อจากคำขอ/ที่บันทึก และค่าเช่าของห้อง */
 function billTenant(rid){const t=tenantOf(rid);if(t)return t;const a=appFor(rid);return a?{id:'p_'+rid,name:a.name,rent:Number(S.rooms[rid]?.rent)||0,pending:true}:null}
 function buildBill(rid,m,old){
-  const t=billTenant(rid),room=S.rooms[rid],r=reading(rid,m);if(!t||!readingOk(r))return null;
+  const t=billTenant(rid),room=S.rooms[rid],r=reading(rid,m);if(!t||!readingOk(r))return null;if(!old&&String(t.moveInAt||'').slice(0,7)>m)return null;
   const R=rates(),pre=!old?.rentEdited&&S.bills['in_'+t.id]?.skipRentMonth===m,rent=old?.rentEdited?Number(old.rent)||0:pre?0:Number(t.rent??room.rent)||0,extras=old?.extras||[];
   const c=calcBill({rent,water:{prev:r.waterPrev,cur:r.waterCur},elec:{prev:r.elecPrev,cur:r.elecCur},rates:R,extras});
   const carry=old?(old.carry||[]):carryFor(rid,m,t.id),ct=round2(carry.reduce((a,x)=>a+x.amount,0));if(ct){c.carryTotal=ct;c.total=round2(c.total+ct)}
@@ -833,7 +833,7 @@ function printHTML(html){closeDlg();let el=document.getElementById('printArea');
 function billRows(){
   const out=[];const seen=new Set();
   allBills().filter(b=>b.month===month&&b.kind!=='movein').forEach(b=>{seen.add(b.roomId);out.push({rid:b.roomId,no:S.rooms[b.roomId]?roomNo(b.roomId):b.roomNumber,name:b.tenantName,b})});
-  activeTenants().forEach(t=>{if(!seen.has(t.roomId)){seen.add(t.roomId);out.push({rid:t.roomId,no:roomNo(t.roomId),name:t.name,r:reading(t.roomId,month)})}});
+  activeTenants().forEach(t=>{if(String(t.moveInAt||'').slice(0,7)>month)return;/* เข้าพักหลังเดือนนี้ ยังไม่มีบิลเดือนนี้ */if(!seen.has(t.roomId)){seen.add(t.roomId);out.push({rid:t.roomId,no:roomNo(t.roomId),name:t.name,r:reading(t.roomId,month)})}});
   rooms().forEach(r=>{if(!seen.has(r.id)&&!r.closed){const a=appFor(r.id);if(a)out.push({rid:r.id,no:roomNo(r.id),name:a.name,pend:true,r:reading(r.id,month)})}});
   return out.sort((a,b)=>String(a.no).localeCompare(String(b.no),'th',{numeric:true}));
 }
@@ -876,7 +876,7 @@ function vBills(){if(billTab==='slip')return vSlips();if(billTab==='slog')return
   const list=billRows();const can=list.filter(x=>!x.b&&readingOk(x.r));
   const issued=list.filter(x=>x.b);const sum=f=>issued.filter(x=>f(x.b)).reduce((a,x)=>a+x.b.total,0);
   const rows=list.map(x=>{const b=x.b,prev=!b&&readingOk(x.r)?buildBill(x.rid,month):null,show=b||prev;
-    return `<tr><td class="nowrap"><b>${esc(x.no)}</b></td><td>${esc(x.name)}${x.pend||x.b?.needContract?' <span class="pill s-apply">รอทำสัญญา</span>':''}</td><td class="num">${show?units(show.waterUnits):'-'}</td><td class="num">${show?units(show.elecUnits):'-'}</td><td class="num"><b>${show?baht(show.total):'-'}</b></td>
+    return `<tr><td class="nowrap"><b>${esc(x.no)}</b></td><td>${esc(x.name)}${x.pend||x.b?.needContract?' <span class="pill s-apply">รอทำสัญญา</span>':''}${x.b&&String(S.tenants[x.b.tenantId]?.moveInAt||'').slice(0,7)>month?` <span class="pill crit">เข้าพัก ${thDate(S.tenants[x.b.tenantId].moveInAt.slice(0,10))} · ไม่ต้องมีบิลเดือนนี้ ลบบิลได้</span>`:''}</td><td class="num">${show?units(show.waterUnits):'-'}</td><td class="num">${show?units(show.elecUnits):'-'}</td><td class="num"><b>${show?baht(show.total):'-'}</b></td>
     <td>${b?billPill(b):prev?'<span class="pill">พร้อมออกบิล</span>':'<span class="pill warn">รอจดมิเตอร์</span>'}</td>
     <td class="num nowrap">${b?`<button class="btn sm" data-act="copyBill" data-id="${b.id}" aria-label="คัดลอกบิลส่งลูกค้า">📋 คัดลอก</button> <button class="btn sm" data-act="openBill" data-id="${b.id}">เปิดบิล</button>`:prev?`<button class="btn sm pri" data-act="issue" data-id="${x.rid}" ${canWrite?'':'disabled'}>ออกบิล</button>`:`<a class="btn sm" href="#meter">จดมิเตอร์</a>`}</td></tr>`}).join('');
   return `<div class="head"><div><h1>ทำบิลค่าห้อง</h1><p>ค่าน้ำ ${baht(rate('waterRate'))} ค่าไฟ ${baht(rate('elecRate'))} บาท/หน่วย ส่วนกลาง ${baht(rate('common'))} บาท</p></div>${monthBar()}</div>${billTabs()}${sampleNote()}
@@ -884,6 +884,7 @@ function vBills(){if(billTab==='slip')return vSlips();if(billTab==='slog')return
   <div class="row"><button class="btn pri" data-act="issueAll" ${can.length&&canWrite?'':'disabled'}>ออกบิลทุกห้องที่พร้อม (${can.length})</button>${dl&&issued.length?'<button class="btn" data-act="csv">ดาวน์โหลด CSV</button>':''}</div>
   ${moveinBox()}
   ${olderBox()}
+  ${(L=>L.length?`<p class="soft" style="margin:0 0 12px">🆕 เข้าพักหลังเดือนนี้ ยังไม่ต้องออกบิลเดือน${monthLabel(month)}: ${L.map(t=>`ห้อง ${esc(roomNo(t.roomId))} (เข้า ${thDate(String(t.moveInAt).slice(0,10))})`).join(', ')} · บิลแรกของห้องเหล่านี้คือเดือนที่เข้าพัก ค่าน้ำไฟนับจากเลขวันเข้า</p>`:'')(activeTenants().filter(t=>inB(t.roomId)&&String(t.moveInAt||'').slice(0,7)>month))}
   ${rows?`<div class="tw"><table><thead><tr><th>ห้อง</th><th>ผู้เช่า</th><th class="num">น้ำ (หน่วย)</th><th class="num">ไฟ (หน่วย)</th><th class="num">ยอดรวม</th><th>สถานะ</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">เดือนนี้ยังไม่มีห้องที่ต้องออกบิล</div>'}`;
 }
 function vSetup(){
