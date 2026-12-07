@@ -1169,8 +1169,8 @@ function makeQR(text,size){try{const d=document.createElement('div');new QRCode(
 function billLines(b){
   if(b.kind==='movein')return [...(b.items||[]).map(x=>[x.label,x.note||'',Number(x.amount)||0]),...(b.extras||[]).map(x=>[x.label||'รายการอื่น','',Number(x.amount)||0])];
   return [['ค่าเช่าห้อง',b.rentPrepaid?'ชำระแล้วในบิลแรกเข้า':'',b.rent],
-   ['ค่าน้ำ',`${units(b.water.prev)} → ${units(b.water.cur)} = ${units(b.waterUnits)} หน่วย × ${baht(b.rates.water)}`,b.waterAmt],
-   ['ค่าไฟ',`${units(b.elec.prev)} → ${units(b.elec.cur)} = ${units(b.elecUnits)} หน่วย × ${baht(b.rates.elec)}`,b.elecAmt],
+   ['ค่าน้ำ',`${units(b.water.prev)} → ${units(b.water.cur)} = ${units(b.waterUnits)} หน่วย${b.waterManual?'':' × '+baht(b.rates.water)}`,b.waterAmt],
+   ['ค่าไฟ',`${units(b.elec.prev)} → ${units(b.elec.cur)} = ${units(b.elecUnits)} หน่วย${b.elecManual?'':' × '+baht(b.rates.elec)}`,b.elecAmt],
    ...(b.common?[['ค่าส่วนกลาง','',b.common]]:[]),...(b.extras||[]).map(x=>[x.label||'รายการอื่น','',Number(x.amount)||0]),...(b.carry||[]).map(x=>['ยอดค้างชำระยกมา',x.label,Number(x.amount)||0])];
 }
 /* SHARED-BILL-START */
@@ -1249,11 +1249,34 @@ function billDlg(b){
     <div class="xrow"><input id="xLabel" aria-label="ชื่อรายการใหม่" placeholder="เช่น ค่าปรับล่าช้า"><input id="xAmt" aria-label="จำนวนเงินใหม่" type="number" step="any" placeholder="บาท"><button class="btn sm" data-act="xAdd" data-id="${b.id}">เพิ่ม</button></div></div>
     <form data-form="pay" data-id="${b.id}"><fieldset><legend>รับชำระเงิน</legend><label class="f">วันที่รับเงิน<input name="paidAt" type="date" required value="${todayStr()}"></label><label class="f">ช่องทาง<select name="payMethod"><option>โอนธนาคาร</option><option>โอนพร้อมเพย์</option><option>เงินสด</option></select></label><label class="f">จำนวนเงินที่รับ (ผ่อนได้)<input name="amount" type="number" step="any" min="0.01" required value="${dueOf(b)}"></label></fieldset><div class="actions" style="margin-top:10px"><button class="btn pri">บันทึกรับเงิน</button></div></form>`:''}
   <div class="actions"><button class="btn" data-act="copyBill" data-id="${b.id}">คัดลอกข้อความส่ง LINE</button>${b.status==='unpaid'&&isLate(b)?`<button class="btn danger" data-act="remind" data-id="${b.roomId}">🔔 คัดลอกข้อความทวง</button>`:''}${dl?`<button class="btn" data-act="pngBill" data-id="${b.id}">บันทึกบิลเป็นรูป</button>`:''}
-  ${canWrite&&b.kind==='movein'&&b.status!=='carried'?`<button class="btn" data-act="moveinEdit" data-id="${b.tenantId}">✏️ แก้ไขบิลแรกเข้า / ยอดผ่อน</button>`:''}${b.status==='carried'?`<span style="color:var(--muted)">ยอดค้างของบิลนี้ยกไปรวมในบิล${S.bills[b.carriedTo]?' '+monthLabel(S.bills[b.carriedTo].month):'ถัดไป'}แล้ว</span><button class="btn" data-act="openBill" data-id="${b.carriedTo}">เปิดบิลที่ยกไป</button>`:canWrite?(b.status==='paid'?`<button class="btn" data-act="unpay" data-id="${b.id}">ยกเลิกการรับเงิน</button>`:`${b.kind==='movein'?'':`<button class="btn" data-act="recalc" data-id="${b.id}">คำนวณใหม่จากมิเตอร์</button>`}<button class="btn danger" data-act="delBill" data-id="${b.id}">ลบบิล</button>`):''}</div></div>`);
+  ${canWrite&&b.status!=='carried'?`<button class="btn pri" data-act="editBill" data-id="${b.id}">✏️ แก้ไขบิล (ยอดเงิน / รายการ)</button>`:''}${canWrite&&b.kind==='movein'&&b.status!=='carried'?`<button class="btn" data-act="moveinEdit" data-id="${b.tenantId}">✏️ แก้ไขบิลแรกเข้า / ยอดผ่อน</button>`:''}${b.status==='carried'?`<span style="color:var(--muted)">ยอดค้างของบิลนี้ยกไปรวมในบิล${S.bills[b.carriedTo]?' '+monthLabel(S.bills[b.carriedTo].month):'ถัดไป'}แล้ว</span><button class="btn" data-act="openBill" data-id="${b.carriedTo}">เปิดบิลที่ยกไป</button>`:canWrite?(b.status==='paid'?`<button class="btn" data-act="unpay" data-id="${b.id}">ยกเลิกการรับเงิน</button>`:`${b.kind==='movein'?'':`<button class="btn" data-act="recalc" data-id="${b.id}">คำนวณใหม่จากมิเตอร์</button>`}<button class="btn danger" data-act="delBill" data-id="${b.id}">ลบบิล</button>`):''}</div></div>`);
   fillQR(b);
   if(b.slip&&sb?.storage)sb.storage.from('slips').createSignedUrl(b.slip.path,3600).then(({data,error})=>{const e=$('#slipImg');if(!e)return;if(error||!data)e.textContent='เปิดสลิปไม่ได้ ตรวจว่ารันไฟล์ SQL อัปเดตแล้ว';else e.innerHTML=`<a href="${data.signedUrl}" target="_blank" rel="noopener"><img src="${data.signedUrl}" alt="สลิปโอนเงิน"></a>`});
 }
 
+/* แก้ไขบิล: ทุกรายการและยอดเงิน */
+function editBillForm(id){const b=S.bills[id];if(!b)return;const M=b.kind!=='movein',R=b.rates||rates();
+  const row=(l,a,cls,ro)=>`<div class="xrow ebr ${cls}"><input class="ebl" aria-label="ชื่อรายการ" value="${esc(l)}" ${ro?'readonly':''}><input class="eba" aria-label="จำนวนเงิน" type="number" step="any" value="${Number(a)||0}"><button type="button" class="btn sm" data-act="ebDel">ลบ</button></div>`;
+  const fixed=M?`<fieldset><legend>ค่าห้องและค่าน้ำไฟ</legend>
+    <label class="f">ค่าเช่าห้อง<input name="rent" type="number" step="any" min="0" value="${Number(b.rent)||0}"></label><label class="f">ค่าส่วนกลาง<input name="common" type="number" step="any" min="0" value="${Number(b.common)||0}"></label>
+    <label class="f">มิเตอร์น้ำ ครั้งก่อน<input name="wp" type="number" step="any" value="${b.water?.prev??0}" data-auto="w"></label><label class="f">มิเตอร์น้ำ ครั้งนี้<input name="wc" type="number" step="any" value="${b.water?.cur??0}" data-auto="w"></label>
+    <label class="f full">ค่าน้ำ (บาท) <small id="ebWU"></small><input name="wa" type="number" step="any" min="0" value="${Number(b.waterAmt)||0}"></label>
+    <label class="f">มิเตอร์ไฟ ครั้งก่อน<input name="ep" type="number" step="any" value="${b.elec?.prev??0}" data-auto="e"></label><label class="f">มิเตอร์ไฟ ครั้งนี้<input name="ec" type="number" step="any" value="${b.elec?.cur??0}" data-auto="e"></label>
+    <label class="f full">ค่าไฟ (บาท) <small id="ebEU"></small><input name="ea" type="number" step="any" min="0" value="${Number(b.elecAmt)||0}"></label></fieldset>`:'';
+  const lines=[...(M?[]:(b.items||[]).map(x=>row(x.label,x.amount,'it'))),...(b.carry||[]).map((x,i)=>row('ยอดค้างยกมา '+x.label,x.amount,'cr" data-i="'+i,true)),...(b.extras||[]).map(x=>row(x.label,x.amount,'ex'))].join('');
+  openDlg(`<form class="dlg" data-form="editBill" data-id="${id}" id="ebF">${dHead('แก้ไขบิล ห้อง '+roomNo(b.roomId)+' · '+(M?monthLabel(b.month):'ค่าแรกเข้า'))}
+  ${b.status==='paid'?'<p class="sprev part">บิลนี้ชำระแล้ว ถ้ายอดใหม่มากกว่าที่รับ บิลจะกลับเป็นรอชำระ</p>':''}${fixed}
+  <fieldset><legend>${M?'รายการอื่น / ยอดยกมา':'รายการในบิล'}</legend><p style="color:var(--muted);margin:0 0 6px;grid-column:1/-1">แก้ชื่อและยอดได้ ใส่ยอดติดลบเป็นส่วนลด</p><div id="ebL" style="grid-column:1/-1">${lines}</div>
+  <div class="xrow" style="grid-column:1/-1"><button type="button" class="btn sm" data-act="ebAdd">+ เพิ่มรายการ</button></div></fieldset>
+  <label class="f">ครบกำหนดชำระ<input name="dueDate" type="date" value="${b.dueDate||todayStr()}"></label>
+  <div class="total" style="display:flex;justify-content:space-between;font-weight:700;margin-top:10px"><span>ยอดรวมใหม่</span><span id="ebT"></span></div>${paidOf(b)>0?`<p style="margin:0">ชำระแล้ว ${baht(paidOf(b))} · คงเหลือ <b id="ebR"></b></p>`:''}
+  <div class="actions"><button type="button" class="btn" data-act="openBill" data-id="${id}">ยกเลิก</button><button class="btn pri">บันทึกบิล</button></div></form>`);
+  const f=$('#ebF');f.oninput=e=>{const a=e?.target?.dataset?.auto;if(a){const P=num(f[a+'p'].value)||0,C=num(f[a+'c'].value)||0,u=round2(Math.max(0,C-P));f[a+'a'].value=round2(Math.max(u*(a==='w'?R.water:R.elec),(a==='w'?R.waterMin:R.elecMin)||0))}ebCalc()};ebCalc()}
+function ebData(){const f=$('#ebF'),v=n=>num(f[n]?.value)||0,L=[...f.querySelectorAll('.ebr')].map(r=>({cls:r.classList.contains('cr')?'cr':r.classList.contains('it')?'it':'ex',i:Number(r.dataset.i),label:r.querySelector('.ebl').value.trim(),amount:round2(num(r.querySelector('.eba').value)||0)}));
+  const fx=f.rent?round2(v('rent')+v('common')+v('wa')+v('ea')):0;return {f,v,L,total:round2(fx+L.reduce((a,x)=>a+x.amount,0))}}
+function ebCalc(){const f=$('#ebF');if(!f)return;const d=ebData(),b=S.bills[f.dataset.id];$('#ebT').textContent=baht(d.total)+' บาท';if($('#ebR'))$('#ebR').textContent=baht(Math.max(0,round2(d.total-paidOf(b))))+' บาท';
+  if(f.wp){const R=b.rates||rates();$('#ebWU').textContent=`(${units(Math.max(0,v2(f.wc)-v2(f.wp)))} หน่วย × ${baht(R.water)})`;$('#ebEU').textContent=`(${units(Math.max(0,v2(f.ec)-v2(f.ep)))} หน่วย × ${baht(R.elec)})`}}
+const v2=x=>num(x.value)||0;
 /* รับเงิน (ผ่อนได้): เพิ่มรายการชำระ ครบยอดแล้วเป็น "ชำระแล้ว" */
 async function addPay(b0,pay,quiet){const{id,...b}=b0,L=[...(b.payments||[]),{...pay,amount:round2(pay.amount)}],sum=round2(L.reduce((a,x)=>a+x.amount,0)),full=sum>=round2(b.total)-0.001;
   const n={...b,payments:L,...(full?{status:'paid',paidAt:pay.at,payMethod:L.length>1?'ผ่อนชำระ '+L.length+' งวด':pay.method}:{status:'unpaid'})};
@@ -1341,7 +1364,10 @@ okSlipRow:async e=>{const b=S.bills[e.dataset.id],a=Number($('#sa_'+b.id)?.value
   openBill:e=>billDlg(S.bills[e.dataset.id]),
   moveinBill:e=>moveinForm(e.dataset.id),
   moveinEdit:e=>moveinForm(e.dataset.id,true),
-  xAdd:async e=>{const b=S.bills[e.dataset.id],label=$('#xLabel').value.trim(),amount=num($('#xAmt').value);if(amount==null)return toast('ใส่จำนวนเงินก่อน');await saveExtras(b,[...(b.extras||[]),{label:label||'รายการอื่น',amount}])},
+  editBill:e=>editBillForm(e.dataset.id),
+ebAdd:()=>{$('#ebL').insertAdjacentHTML('beforeend',`<div class="xrow ebr ex"><input class="ebl" aria-label="ชื่อรายการ" placeholder="เช่น ค่าปรับ ส่วนลด"><input class="eba" aria-label="จำนวนเงิน" type="number" step="any" placeholder="บาท"><button type="button" class="btn sm" data-act="ebDel">ลบ</button></div>`);$('#ebL').lastElementChild.querySelector('.ebl').focus()},
+ebDel:e=>{e.closest('.ebr').remove();ebCalc()},
+xAdd:async e=>{const b=S.bills[e.dataset.id],label=$('#xLabel').value.trim(),amount=num($('#xAmt').value);if(amount==null)return toast('ใส่จำนวนเงินก่อน');await saveExtras(b,[...(b.extras||[]),{label:label||'รายการอื่น',amount}])},
   xDel:async e=>{const b=S.bills[e.dataset.id];await saveExtras(b,(b.extras||[]).filter((_,i)=>i!==Number(e.dataset.i)))},
   rentSave:async e=>{const b=S.bills[e.dataset.id],rent=round2(Number($('#rentEd').value)||0);const c=calcBill({rent,water:b.water,elec:b.elec,rates:b.rates,extras:b.extras||[]});if(b.carryTotal)c.total=round2(c.total+b.carryTotal);const{id,rentPrepaid,...r}=b;const n={...r,...c,rent,rentEdited:true};if(await put('bills',id,n)){billDlg({...n,id});toast('แก้ค่าเช่าในบิลแล้ว')}},
   recalc:async e=>{const b=S.bills[e.dataset.id],n=buildBill(b.roomId,b.month,b);if(!n)return toast('คำนวณไม่ได้ ตรวจเลขมิเตอร์และผู้เช่าของห้องนี้');await put('bills',b.id,n);billDlg({...n,id:b.id});toast('คำนวณใหม่แล้ว')},
@@ -1393,6 +1419,20 @@ const FORM={
       if(full){n.status='paid';n.paidAt=n.paidAt||todayStr();n.payMethod=n.payMethod||d.payMethod}else{n.status='unpaid';delete n.paidAt;delete n.payMethod}
       if(await put('bills',id,n)){billDlg({...n,id});toast(full?'แก้ไขแล้ว · ชำระครบ':`แก้ไขแล้ว · คงเหลือ ${baht(dueOf(n))} บาท`)}return}
     if(!await put('bills',id,b))return;const pt=Number(d.payToday)||0;if(pt>0)await addPay({...b,id},{at:todayStr(),amount:Math.min(pt,total),method:d.payMethod});else{billDlg({...b,id});toast('สร้างบิลแรกเข้าแล้ว')}},
+  editBill:async(d,id)=>{const b=S.bills[id],{f,v,L,total}=ebData(),M=b.kind!=='movein';if(L.some(x=>x.cls!=='cr'&&!x.label&&x.amount))return toast('ใส่ชื่อรายการให้ครบ');
+    const{id:_,...n}=b;n.extras=L.filter(x=>x.cls==='ex'&&(x.label||x.amount)).map(x=>({label:x.label||'รายการอื่น',amount:x.amount}));n.extrasTotal=round2(n.extras.reduce((a,x)=>a+x.amount,0));
+    n.carry=(b.carry||[]).map((c,i)=>{const r=L.find(x=>x.cls==='cr'&&x.i===i);return r?{...c,amount:r.amount}:null}).filter(Boolean);
+    for(const c of b.carry||[])if(!n.carry.some(x=>x.id===c.id)){const x=S.bills[c.id];if(x&&x.status==='carried'&&x.carriedTo===id){const{id:xi,carriedTo,...r}=x;await put('bills',xi,{...r,status:'unpaid'})}}
+    n.carryTotal=round2(n.carry.reduce((a,x)=>a+x.amount,0));if(!n.carry.length){delete n.carry;delete n.carryTotal}
+    if(M){const R=b.rates||rates(),w={prev:v('wp'),cur:v('wc')},el={prev:v('ep'),cur:v('ec')};if(w.cur<w.prev||el.cur<el.prev)return toast('มิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน');
+      const wu=round2(w.cur-w.prev),eu=round2(el.cur-el.prev);Object.assign(n,{rent:v('rent'),common:v('common'),water:w,elec:el,waterUnits:wu,elecUnits:eu,waterAmt:v('wa'),elecAmt:v('ea'),rentEdited:true,
+        waterManual:Math.abs(v('wa')-round2(Math.max(wu*R.water,R.waterMin||0)))>0.009||undefined,elecManual:Math.abs(v('ea')-round2(Math.max(eu*R.elec,R.elecMin||0)))>0.009||undefined});delete n.rentPrepaid}
+    else n.items=L.filter(x=>x.cls==='it').map(x=>({label:x.label||'รายการ',amount:x.amount}));
+    Object.assign(n,{total,dueDate:d.dueDate||b.dueDate,editedAt:nowLocal(),editedBy:ME||''});
+    const pd=paidOf(b);if(b.status==='paid'&&(b.payments||[]).length&&pd<total-0.001){n.status='unpaid';delete n.paidAt;delete n.payMethod}
+    else if(b.status==='unpaid'&&(b.payments||[]).length&&pd>=total-0.001){n.status='paid';n.paidAt=todayStr();n.payMethod='ผ่อนชำระ '+b.payments.length+' งวด'}
+    else if(b.status==='paid'&&!(b.payments||[]).length&&total>round2(b.total)+0.001){n.payments=[{at:b.paidAt||todayStr(),amount:round2(b.total),method:b.payMethod||''}];n.status='unpaid';delete n.paidAt;delete n.payMethod}
+    if(await put('bills',id,n)){billDlg({...n,id});toast('แก้ไขบิลแล้ว · ยอดรวม '+baht(total)+' บาท')}},
   pay:async(d,id)=>{const a=Number(d.amount)||0;if(a<=0)return toast('ใส่จำนวนเงิน');await addPay(S.bills[id],{at:d.paidAt,amount:a,method:d.payMethod})},
   blds:async d=>{await saveB(BLD().map(b=>({...b,name:(d[b.id]||b.name).trim(),address:(d['addr_'+b.id]??b.address??'').trim(),billName:(d['bn_'+b.id]??b.billName??'').trim(),phone:(d['ph_'+b.id]??b.phone??'').trim()})))},
   notice:async(d,id)=>{const{id:_,...t}=S.tenants[id];if(d.planOut<d.noticeAt)return toast('วันย้ายออกต้องไม่ก่อนวันที่แจ้ง');if(await put('tenants',id,{...t,noticeAt:d.noticeAt,planOut:d.planOut,noticeNote:d.noticeNote.trim()})){closeDlg();toast('บันทึกแจ้งออกแล้ว')}},
