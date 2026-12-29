@@ -1255,7 +1255,11 @@ function billDlg(b){
 }
 
 /* แก้ไขบิล: ทุกรายการและยอดเงิน */
-function editBillForm(id){const b=S.bills[id];if(!b)return;const M=b.kind!=='movein',R=b.rates||rates();
+/* ร่างบิลก่อนออกบิล: ยังไม่บันทึกลงฐานข้อมูลจนกว่าจะกดออกบิล */
+let DRAFT=null;
+const ebBill=id=>DRAFT&&DRAFT.id===id?DRAFT:S.bills[id];
+function openDraft(rid){const m=month,id=meterId(m,rid),b=buildBill(rid,m,S.bills[id]);if(!b)return toast('ยังจดมิเตอร์ไม่ครบ หรือยังไม่ถึงเดือนเข้าพัก');DRAFT={...b,id};editBillForm(id,true)}
+function editBillForm(id,draft){const b=ebBill(id);if(!b)return;const M=b.kind!=='movein',R=b.rates||rates();
   const row=(l,a,cls,ro)=>`<div class="xrow ebr ${cls}"><input class="ebl" aria-label="ชื่อรายการ" value="${esc(l)}" ${ro?'readonly':''}><input class="eba" aria-label="จำนวนเงิน" type="number" step="any" value="${Number(a)||0}"><button type="button" class="btn sm" data-act="ebDel">ลบ</button></div>`;
   const fixed=M?`<fieldset><legend>ค่าห้องและค่าน้ำไฟ</legend>
     <label class="f">ค่าเช่าห้อง<input name="rent" type="number" step="any" min="0" value="${Number(b.rent)||0}"></label><label class="f">ค่าส่วนกลาง<input name="common" type="number" step="any" min="0" value="${Number(b.common)||0}"></label>
@@ -1264,17 +1268,17 @@ function editBillForm(id){const b=S.bills[id];if(!b)return;const M=b.kind!=='mov
     <label class="f">มิเตอร์ไฟ ครั้งก่อน<input name="ep" type="number" step="any" value="${b.elec?.prev??0}" data-auto="e"></label><label class="f">มิเตอร์ไฟ ครั้งนี้<input name="ec" type="number" step="any" value="${b.elec?.cur??0}" data-auto="e"></label>
     <label class="f full">ค่าไฟ (บาท) <small id="ebEU"></small><input name="ea" type="number" step="any" min="0" value="${Number(b.elecAmt)||0}"></label></fieldset>`:'';
   const lines=[...(M?[]:(b.items||[]).map(x=>row(x.label,x.amount,'it'))),...(b.carry||[]).map((x,i)=>row('ยอดค้างยกมา '+x.label,x.amount,'cr" data-i="'+i,true)),...(b.extras||[]).map(x=>row(x.label,x.amount,'ex'))].join('');
-  openDlg(`<form class="dlg" data-form="editBill" data-id="${id}" id="ebF">${dHead('แก้ไขบิล ห้อง '+roomNo(b.roomId)+' · '+(M?monthLabel(b.month):'ค่าแรกเข้า'))}
+  openDlg(`<form class="dlg" data-form="editBill" data-id="${id}" data-draft="${draft?'1':''}" id="ebF">${dHead((draft?'ตรวจบิลก่อนออก ห้อง ':'แก้ไขบิล ห้อง ')+roomNo(b.roomId)+' · '+(M?monthLabel(b.month):'ค่าแรกเข้า'))}
   ${b.status==='paid'?'<p class="sprev part">บิลนี้ชำระแล้ว ถ้ายอดใหม่มากกว่าที่รับ บิลจะกลับเป็นรอชำระ</p>':''}${fixed}
   <fieldset><legend>${M?'รายการอื่น / ยอดยกมา':'รายการในบิล'}</legend><p style="color:var(--muted);margin:0 0 6px;grid-column:1/-1">แก้ชื่อและยอดได้ ใส่ยอดติดลบเป็นส่วนลด</p><div id="ebL" style="grid-column:1/-1">${lines}</div>
   <div class="xrow" style="grid-column:1/-1"><button type="button" class="btn sm" data-act="ebAdd">+ เพิ่มรายการ</button></div></fieldset>
   <label class="f">ครบกำหนดชำระ<input name="dueDate" type="date" value="${b.dueDate||todayStr()}"></label>
   <div class="total" style="display:flex;justify-content:space-between;font-weight:700;margin-top:10px"><span>ยอดรวมใหม่</span><span id="ebT"></span></div>${paidOf(b)>0?`<p style="margin:0">ชำระแล้ว ${baht(paidOf(b))} · คงเหลือ <b id="ebR"></b></p>`:''}
-  <div class="actions"><button type="button" class="btn" data-act="openBill" data-id="${id}">ยกเลิก</button><button class="btn pri">บันทึกบิล</button></div></form>`);
+  <div class="actions">${draft?'<button type="button" class="btn" data-act="close">ยกเลิก</button><button class="btn pri">ออกบิล</button>':`<button type="button" class="btn" data-act="openBill" data-id="${id}">ยกเลิก</button><button class="btn pri">บันทึกบิล</button>`}</div></form>`);
   const f=$('#ebF');f.oninput=e=>{const a=e?.target?.dataset?.auto;if(a){const P=num(f[a+'p'].value)||0,C=num(f[a+'c'].value)||0,u=round2(Math.max(0,C-P));f[a+'a'].value=round2(Math.max(u*(a==='w'?R.water:R.elec),(a==='w'?R.waterMin:R.elecMin)||0))}ebCalc()};ebCalc()}
 function ebData(){const f=$('#ebF'),v=n=>num(f[n]?.value)||0,L=[...f.querySelectorAll('.ebr')].map(r=>({cls:r.classList.contains('cr')?'cr':r.classList.contains('it')?'it':'ex',i:Number(r.dataset.i),label:r.querySelector('.ebl').value.trim(),amount:round2(num(r.querySelector('.eba').value)||0)}));
   const fx=f.rent?round2(v('rent')+v('common')+v('wa')+v('ea')):0;return {f,v,L,total:round2(fx+L.reduce((a,x)=>a+x.amount,0))}}
-function ebCalc(){const f=$('#ebF');if(!f)return;const d=ebData(),b=S.bills[f.dataset.id];$('#ebT').textContent=baht(d.total)+' บาท';if($('#ebR'))$('#ebR').textContent=baht(Math.max(0,round2(d.total-paidOf(b))))+' บาท';
+function ebCalc(){const f=$('#ebF');if(!f)return;const d=ebData(),b=ebBill(f.dataset.id);$('#ebT').textContent=baht(d.total)+' บาท';if($('#ebR'))$('#ebR').textContent=baht(Math.max(0,round2(d.total-paidOf(b))))+' บาท';
   if(f.wp){const R=b.rates||rates();$('#ebWU').textContent=`(${units(Math.max(0,v2(f.wc)-v2(f.wp)))} หน่วย × ${baht(R.water)})`;$('#ebEU').textContent=`(${units(Math.max(0,v2(f.ec)-v2(f.ep)))} หน่วย × ${baht(R.elec)})`}}
 const v2=x=>num(x.value)||0;
 /* รับเงิน (ผ่อนได้): เพิ่มรายการชำระ ครบยอดแล้วเป็น "ชำระแล้ว" */
@@ -1359,7 +1363,7 @@ okSlipRow:async e=>{const b=S.bills[e.dataset.id],a=Number($('#sa_'+b.id)?.value
   delRoom:async e=>{const id=e.dataset.id;if(tenantOf(id))return toast('ห้องนี้มีผู้เช่าอยู่ ต้องย้ายออกก่อนจึงลบได้');closeDlg();if(await ask('ลบห้อง '+roomNo(id)+'?','ลบแล้วกู้คืนไม่ได้ บิลเดิมยังอยู่','ลบห้อง'))await del('rooms',id)},
   newTenant:e=>{if(!rooms().some(r=>!r.closed&&!tenantOf(r.id)))return toast('ไม่มีห้องว่างให้รับผู้เช่า');tenantForm({},e.dataset.id)},
   editTenant:e=>tenantForm(S.tenants[e.dataset.id]),moveOut:e=>moveOutForm(S.tenants[e.dataset.id]),
-  issue:async e=>{if(await issueRoom(e.dataset.id))toast('ออกบิลแล้ว')},
+  issue:e=>openDraft(e.dataset.id),
   issueAll:async()=>{const l=billRows().filter(x=>!x.b&&readingOk(x.r));for(const x of l)await issueRoom(x.rid);toast(`ออกบิลแล้ว ${l.length} ห้อง`)},
   openBill:e=>billDlg(S.bills[e.dataset.id]),
   moveinBill:e=>moveinForm(e.dataset.id),
@@ -1419,16 +1423,21 @@ const FORM={
       if(full){n.status='paid';n.paidAt=n.paidAt||todayStr();n.payMethod=n.payMethod||d.payMethod}else{n.status='unpaid';delete n.paidAt;delete n.payMethod}
       if(await put('bills',id,n)){billDlg({...n,id});toast(full?'แก้ไขแล้ว · ชำระครบ':`แก้ไขแล้ว · คงเหลือ ${baht(dueOf(n))} บาท`)}return}
     if(!await put('bills',id,b))return;const pt=Number(d.payToday)||0;if(pt>0)await addPay({...b,id},{at:todayStr(),amount:Math.min(pt,total),method:d.payMethod});else{billDlg({...b,id});toast('สร้างบิลแรกเข้าแล้ว')}},
-  editBill:async(d,id)=>{const b=S.bills[id],{f,v,L,total}=ebData(),M=b.kind!=='movein';if(L.some(x=>x.cls!=='cr'&&!x.label&&x.amount))return toast('ใส่ชื่อรายการให้ครบ');
+  editBill:async(d,id)=>{const b=ebBill(id),{f,v,L,total}=ebData(),M=b.kind!=='movein',isDraft=f.dataset.draft==='1';if(L.some(x=>x.cls!=='cr'&&!x.label&&x.amount))return toast('ใส่ชื่อรายการให้ครบ');
     const{id:_,...n}=b;n.extras=L.filter(x=>x.cls==='ex'&&(x.label||x.amount)).map(x=>({label:x.label||'รายการอื่น',amount:x.amount}));n.extrasTotal=round2(n.extras.reduce((a,x)=>a+x.amount,0));
     n.carry=(b.carry||[]).map((c,i)=>{const r=L.find(x=>x.cls==='cr'&&x.i===i);return r?{...c,amount:r.amount}:null}).filter(Boolean);
     for(const c of b.carry||[])if(!n.carry.some(x=>x.id===c.id)){const x=S.bills[c.id];if(x&&x.status==='carried'&&x.carriedTo===id){const{id:xi,carriedTo,...r}=x;await put('bills',xi,{...r,status:'unpaid'})}}
     n.carryTotal=round2(n.carry.reduce((a,x)=>a+x.amount,0));if(!n.carry.length){delete n.carry;delete n.carryTotal}
     if(M){const R=b.rates||rates(),w={prev:v('wp'),cur:v('wc')},el={prev:v('ep'),cur:v('ec')};if(w.cur<w.prev||el.cur<el.prev)return toast('มิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน');
-      const wu=round2(w.cur-w.prev),eu=round2(el.cur-el.prev);Object.assign(n,{rent:v('rent'),common:v('common'),water:w,elec:el,waterUnits:wu,elecUnits:eu,waterAmt:v('wa'),elecAmt:v('ea'),rentEdited:true,
+      const wu=round2(w.cur-w.prev),eu=round2(el.cur-el.prev);Object.assign(n,{rent:v('rent'),common:v('common'),water:w,elec:el,waterUnits:wu,elecUnits:eu,waterAmt:v('wa'),elecAmt:v('ea'),rentEdited:(isDraft&&v('rent')===Number(b.rent)&&!b.rentEdited)?undefined:true,
         waterManual:Math.abs(v('wa')-round2(Math.max(wu*R.water,R.waterMin||0)))>0.009||undefined,elecManual:Math.abs(v('ea')-round2(Math.max(eu*R.elec,R.elecMin||0)))>0.009||undefined});delete n.rentPrepaid}
     else n.items=L.filter(x=>x.cls==='it').map(x=>({label:x.label||'รายการ',amount:x.amount}));
-    Object.assign(n,{total,dueDate:d.dueDate||b.dueDate,editedAt:nowLocal(),editedBy:ME||''});
+    Object.assign(n,{total,dueDate:d.dueDate||b.dueDate});
+    if(isDraft){/* ออกบิลจากร่าง: บันทึกครั้งแรก ไม่ถือเป็นการแก้ไข และยกยอดค้างตามที่เหลือในร่าง */
+      if(!await put('bills',id,n))return;
+      for(const c of n.carry||[]){const x=S.bills[c.id];if(x&&x.status==='unpaid'){const{id:xi,...r}=x;await put('bills',xi,{...r,status:'carried',carriedTo:id})}}
+      DRAFT=null;closeDlg();toast('ออกบิลแล้ว · ยอดรวม '+baht(total)+' บาท');return}
+    Object.assign(n,{editedAt:nowLocal(),editedBy:ME||''});
     const pd=paidOf(b);if(b.status==='paid'&&(b.payments||[]).length&&pd<total-0.001){n.status='unpaid';delete n.paidAt;delete n.payMethod}
     else if(b.status==='unpaid'&&(b.payments||[]).length&&pd>=total-0.001){n.status='paid';n.paidAt=todayStr();n.payMethod='ผ่อนชำระ '+b.payments.length+' งวด'}
     else if(b.status==='paid'&&!(b.payments||[]).length&&total>round2(b.total)+0.001){n.payments=[{at:b.paidAt||todayStr(),amount:round2(b.total),method:b.payMethod||''}];n.status='unpaid';delete n.paidAt;delete n.payMethod}
