@@ -1168,9 +1168,10 @@ function prevForm(rid){const r=reading(rid,month),b=S.bills[meterId(month,rid)];
 function makeQR(text,size){try{const d=document.createElement('div');new QRCode(d,{text,width:size,height:size,correctLevel:QRCode.CorrectLevel.M});return d.querySelector('canvas')}catch(e){return null}}
 function billLines(b){
   if(b.kind==='movein')return [...(b.items||[]).map(x=>[x.label,x.note||'',Number(x.amount)||0]),...(b.extras||[]).map(x=>[x.label||'รายการอื่น','',Number(x.amount)||0])];
-  return [['ค่าเช่าห้อง',b.rentPrepaid?'ชำระแล้วในบิลแรกเข้า':'',b.rent],
-   ['ค่าน้ำ',`${units(b.water.prev)} → ${units(b.water.cur)} = ${units(b.waterUnits)} หน่วย${b.waterManual?'':' × '+baht(b.rates.water)}`,b.waterAmt],
-   ['ค่าไฟ',`${units(b.elec.prev)} → ${units(b.elec.cur)} = ${units(b.elecUnits)} หน่วย${b.elecManual?'':' × '+baht(b.rates.elec)}`,b.elecAmt],
+  /* บิลที่ออกเดือน M: ค่าน้ำ-ค่าไฟเป็นการใช้ของเดือน M, ค่าเช่าเป็นของเดือน M+1 (จ่ายล่วงหน้า) */
+  return [['ค่าเช่าห้อง เดือน '+monthLabel(shiftMonth(b.month,1)),b.rentPrepaid?'ชำระแล้วในบิลแรกเข้า':'',b.rent],
+   ['ค่าน้ำ เดือน '+monthLabel(b.month),`${units(b.water.prev)} → ${units(b.water.cur)} = ${units(b.waterUnits)} หน่วย${b.waterManual?'':' × '+baht(b.rates.water)}`,b.waterAmt],
+   ['ค่าไฟ เดือน '+monthLabel(b.month),`${units(b.elec.prev)} → ${units(b.elec.cur)} = ${units(b.elecUnits)} หน่วย${b.elecManual?'':' × '+baht(b.rates.elec)}`,b.elecAmt],
    ...(b.common?[['ค่าส่วนกลาง','',b.common]]:[]),...(b.extras||[]).map(x=>[x.label||'รายการอื่น','',Number(x.amount)||0]),...(b.carry||[]).map(x=>['ยอดค้างชำระยกมา',x.label,Number(x.amount)||0])];
 }
 /* SHARED-BILL-START */
